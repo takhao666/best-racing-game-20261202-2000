@@ -73,8 +73,9 @@ export function stepCar(car, drive, dt, track) {
   if (drive.throttle <= 0 && drive.brake <= 0) along -= along * 0.55 * dt;
   if (Math.abs(along) < 2 && drive.throttle <= 0 && drive.brake <= 0) along = 0;
 
-  // Steering: the nose turns faster the more speed it has, up to full lock.
-  const speedFactor = clamp(Math.abs(along) / 160, 0, 1);
+  // Steering: the nose turns faster the more speed it has, up to full lock. Even
+  // at parking speed the wheel still bites, so a car pinned to the wall can steer off it.
+  const speedFactor = clamp(Math.abs(along) / 160, 0.3, 1);
   const steerAuthority = 0.35 + 0.65 * (1 - clamp(Math.abs(along) / CAR.maxSpeed, 0, 1) * 0.55);
   car.angle += drive.steer * CAR.turnRate * steerAuthority * speedFactor * dt * (along >= 0 ? 1 : -1);
 
@@ -119,8 +120,10 @@ export function stepCar(car, drive, dt, track) {
       car.vy -= ny * sign * outward * 1.4;
     }
     const impact = Math.abs(along);
-    car.vx *= 0.82;
-    car.vy *= 0.82;
+    // Scraping the wall scrubs speed gently; the big loss is the impact itself.
+    // (A hard per-step cut would grind a pinned car to a standstill it cannot steer out of.)
+    car.vx *= 0.97;
+    car.vy *= 0.97;
     if (car.wallCooldown <= 0 && impact > 60) {
       events.wall = impact;
       car.wallCooldown = 0.35;

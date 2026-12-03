@@ -48,7 +48,7 @@ function runShot(name) {
   const scene = stageShot(name, world);
   let painted = 0;
   function paint() {
-    renderer.draw(world.state, scene.screen, scene.best, { countdown: scene.countdown });
+    renderer.draw(world.state, scene.screen, scene.best, { countdown: scene.countdown, snap: true });
     painted += 1;
     if (painted < 2) requestAnimationFrame(paint);
     else window.__shotReady = true;
@@ -159,6 +159,17 @@ function runGame() {
       announce('Paused.');
     }
   });
+
+  // Debug handle for play-testing: the live world and the current screen.
+  window.__game = {
+    world,
+    get screen() {
+      return screen;
+    },
+    get best() {
+      return best;
+    },
+  };
 
   announce('Coral Coast GP. Press Space or click to start.');
   requestAnimationFrame(frame);

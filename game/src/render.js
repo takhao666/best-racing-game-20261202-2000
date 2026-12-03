@@ -2,7 +2,7 @@
 // follows the player across the 2600x1700 world; the HUD is screen space, kept off
 // the road. Scenery (grass, bay, palms, stands) is painted once to an offscreen
 // canvas at boot, so a frame only draws the track, the cars and the effects.
-import { BAY, CAR, DRIVERS, FIELD, FONT, GAME, PALETTE, TRACK_HALF, WORLD } from './config.js';
+import { BAY, CAR, DRIVERS, FIELD, FONT, GAME, PALETTE, TRACK_HALF, TRACK_WIDTH, WORLD } from './config.js';
 import { pointAt } from './track.js';
 import { createRandom } from './random.js';
 import { RACE_COUNTDOWN, RACE_FINISHED, RACE_RACING, RACE_TITLE } from './world.js';
@@ -188,6 +188,29 @@ export function createRenderer(canvas, track) {
   const edgeLeft = offsetPath(-1);
   const edgeRight = offsetPath(1);
 
+  // Bridge rails: gold lines along the track edges, only where the road crosses water.
+  function waterRailPath(side) {
+    const p2 = new Path2D();
+    let pen = false;
+    track.pts.forEach((pt) => {
+      if (!pt.overWater) {
+        pen = false;
+        return;
+      }
+      const nx = -Math.sin(pt.angle) * side;
+      const ny = Math.cos(pt.angle) * side;
+      const x = pt.x + nx * (TRACK_HALF + 9);
+      const y = pt.y + ny * (TRACK_HALF + 9);
+      if (!pen) {
+        p2.moveTo(x, y);
+        pen = true;
+      } else p2.lineTo(x, y);
+    });
+    return p2;
+  }
+  const railLeft = waterRailPath(-1);
+  const railRight = waterRailPath(1);
+
   // Kerb blocks on the sharp corners, alternating red and white.
   const kerbs = [];
   for (let i = 0; i < track.count; i += 2) {
@@ -297,6 +320,11 @@ export function createRenderer(canvas, track) {
     context.lineWidth = 3;
     context.stroke(edgeLeft);
     context.stroke(edgeRight);
+    // Bridge rails over the bay.
+    context.strokeStyle = PALETTE.bridgeRail;
+    context.lineWidth = 4;
+    context.stroke(railLeft);
+    context.stroke(railRight);
     context.save();
     context.setLineDash([22, 26]);
     context.strokeStyle = PALETTE.centreLine;
@@ -325,8 +353,8 @@ export function createRenderer(canvas, track) {
       }
     }
     context.restore();
-    // Track name painted on the straight after the line.
-    const pName = pointAt(track, 150);
+    // Track name painted on the straight after the line, clear of the grid.
+    const pName = pointAt(track, 480);
     context.save();
     context.translate(pName.x, pName.y);
     context.rotate(pName.angle);
@@ -405,12 +433,6 @@ export function createRenderer(canvas, track) {
     // Spoiler.
     context.fillStyle = car.driver.accent;
     context.fillRect(-19, -12, 4, 24);
-    // Number.
-    context.fillStyle = '#ffffff';
-    context.font = `700 11px ${FONT}`;
-    context.textAlign = 'center';
-    context.textBaseline = 'middle';
-    context.fillText(String(car.driver.number), -1, 0.5);
     if (isPlayer) {
       context.strokeStyle = '#ffffff';
       context.lineWidth = 2;
@@ -419,6 +441,12 @@ export function createRenderer(canvas, track) {
       context.stroke();
     }
     context.restore();
+    // The driver's number stays upright, so it reads from any direction.
+    context.fillStyle = '#ffffff';
+    context.font = `700 11px ${FONT}`;
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.fillText(String(car.driver.number), car.x, car.y + 0.5);
     if (isPlayer) {
       // A marker above the player's car, so it is findable at a glance.
       context.save();
@@ -481,7 +509,7 @@ export function createRenderer(canvas, track) {
     text(`LAP ${lap}/${GAME.laps}`, 32, 52, 30, PALETTE.text, 'left', 800);
     text(`TIME  ${fmtTime(state.time)}`, 32, 82, 19, PALETTE.muted, 'left', 600);
     text(`BEST  ${fmtTime(bestLap / 1000)}`, 32, 106, 19, PALETTE.muted, 'left', 600);
-    if (state.lapFlash > 0) {
+    if (state.lapFlash > 0 && screen === SCREEN_PLAY) {
       context.globalAlpha = Math.min(1, state.lapFlash);
       text(player.lap > GAME.laps ? 'FINISH!' : player.lap === GAME.laps ? 'FINAL LAP' : `LAP ${player.lap}`, FIELD.width / 2, 120, 44, PALETTE.gold, 'center', 800);
       context.globalAlpha = 1;
@@ -517,7 +545,8 @@ export function createRenderer(canvas, track) {
     // Bottom-left: speed.
     const kmh = Math.round(Math.abs(player.speed) * GAME.kmhPerUnit);
     text(String(kmh), 24, FIELD.height - 28, 64, PALETTE.text, 'left', 800);
-    text('km/h', 118, FIELD.height - 28, 22, PALETTE.muted, 'left', 600);
+    const speedWidth = context.measureText(String(kmh)).width;
+    text('km/h', 24 + speedWidth + 10, FIELD.height - 28, 22, PALETTE.muted, 'left', 600);
     if (state.playerOffroad && state.race === RACE_RACING) {
       text('OFF TRACK', 24, FIELD.height - 92, 22, PALETTE.danger, 'left', 800);
     }
@@ -631,12 +660,18 @@ export function createRenderer(canvas, track) {
 
   /** Paint one frame. `screen` is one of SCREEN_*. `extra` carries countdown/results data. */
   function draw(state, screen, bestLap, extra) {
-    // Camera: follow the player, eased, clamped to the world.
+    // Camera: follow the player, eased, clamped to the world. A staged screenshot
+    // snaps straight to the player instead of easing in from the corner.
     const player = state.cars[0];
     const tx = clamp(player.x - FIELD.width / 2, 0, WORLD.width - FIELD.width);
     const ty = clamp(player.y - FIELD.height / 2, 0, WORLD.height - FIELD.height);
-    camera.x += (tx - camera.x) * 0.14;
-    camera.y += (ty - camera.y) * 0.14;
+    if (extra && extra.snap) {
+      camera.x = tx;
+      camera.y = ty;
+    } else {
+      camera.x += (tx - camera.x) * 0.14;
+      camera.y += (ty - camera.y) * 0.14;
+    }
 
     context.setTransform(1, 0, 0, 1, 0, 0);
     context.fillStyle = PALETTE.backdrop;

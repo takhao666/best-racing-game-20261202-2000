@@ -21,12 +21,13 @@ export const GAME = {
 /** The track's centreline, as control points for a closed Catmull-Rom spline. The loop
  * runs clockwise from the start/finish straight along the bottom: a long straight, a
  * tight right-hand hairpin, an S-curve, then the bridge over the bay and a sweeping
- * left-hander back to the line. */
+ * left-hander back to the line. The first point is mid-straight, so the grid sits on
+ * straight road with the nose pointing down the straight. */
 export const TRACK_POINTS = [
-  [320, 1440], [950, 1450], [1550, 1420], [2050, 1360],
-  [2300, 1150], [2360, 860], [2240, 600], [1980, 480],
-  [1680, 600], [1420, 400], [1050, 360], [700, 400],
-  [480, 580], [380, 880], [320, 1180],
+  [950, 1450], [1550, 1420], [2050, 1360], [2300, 1150],
+  [2360, 860], [2240, 600], [1980, 480], [1680, 600],
+  [1420, 400], [1050, 360], [700, 400], [480, 580],
+  [380, 880], [320, 1180], [320, 1440],
 ];
 export const TRACK_WIDTH = 120;
 export const TRACK_HALF = TRACK_WIDTH / 2;
