@@ -175,3 +175,15 @@ function refusalReport(dir: string, root: 'game' | 'app', caps: DossierCaps, err
     `(buildDossier stopped at the first it met: ${err.message})`,
   ].join('\n');
 }
+
+// ---- Coral Coast GP: entry self-check (written for this entry, not the kit) ----
+// After the dossier is written, print one summary line so a local run shows at a
+// glance what was handed in: the dossier's size, how many screenshots were copied,
+// and how many top-level entries game/ holds. It runs only when the dossier write
+// succeeded; on a refusal it stays quiet and the refusal report above is the whole story.
+if (process.exitCode !== 1 && existsSync(join(out, 'dossier.json'))) {
+  const dossierBytes = lstatSync(join(out, 'dossier.json')).size;
+  const shotCount = readdirSync(join(out, 'screenshots'), { withFileTypes: true }).filter((e) => e.isFile()).length;
+  const gameEntries = readdirSync(join(out, 'game'), { withFileTypes: true }).length;
+  console.log(`Coral Coast GP: dossier.json ${dossierBytes} bytes, ${shotCount} screenshots, game/ top-level entries ${gameEntries}`);
+}
